@@ -1,0 +1,204 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+// -----------------------------
+// Estruturas
+// -----------------------------
+
+// Nó da árvore da mansão (cômodo)
+typedef struct Sala {
+    char nome[50];
+    char pista[100];
+    struct Sala* esquerda;
+    struct Sala* direita;
+} Sala;
+
+// Nó da árvore BST de pistas coletadas
+typedef struct PistaNode {
+    char pista[100];
+    struct PistaNode* esquerda;
+    struct PistaNode* direita;
+} PistaNode;
+
+// Nó para tabela hash (encadeamento para colisão)
+typedef struct HashNode {
+    char pista[100];
+    char suspeito[50];
+    struct HashNode* proximo;
+} HashNode;
+
+// -----------------------------
+// Funções de criação
+// -----------------------------
+
+// Cria uma sala com nome e pista
+Sala* criarSala(char* nome, char* pista) {
+    Sala* nova = (Sala*)malloc(sizeof(Sala));
+    strcpy(nova->nome, nome);
+    strcpy(nova->pista, pista);
+    nova->esquerda = NULL;
+    nova->direita = NULL;
+    return nova;
+}
+
+// Cria nó da BST de pista
+PistaNode* criarPistaNode(char* pista) {
+    PistaNode* novo = (PistaNode*)malloc(sizeof(PistaNode));
+    strcpy(novo->pista, pista);
+    novo->esquerda = NULL;
+    novo->direita = NULL;
+    return novo;
+}
+
+// Cria nó da hash
+HashNode* criarHashNode(char* pista, char* suspeito) {
+    HashNode* novo = (HashNode*)malloc(sizeof(HashNode));
+    strcpy(novo->pista, pista);
+    strcpy(novo->suspeito, suspeito);
+    novo->proximo = NULL;
+    return novo;
+}
+
+// -----------------------------
+// BST de pistas
+// -----------------------------
+PistaNode* inserirPista(PistaNode* raiz, char* pista) {
+    if (raiz == NULL) {
+        return criarPistaNode(pista);
+    }
+    if (strcmp(pista, raiz->pista) < 0) {
+        raiz->esquerda = inserirPista(raiz->esquerda, pista);
+    } else if (strcmp(pista, raiz->pista) > 0) {
+        raiz->direita = inserirPista(raiz->direita, pista);
+    }
+    return raiz;
+}
+
+// Percorre BST em ordem alfabética
+void exibirPistas(PistaNode* raiz) {
+    if (raiz == NULL) return;
+    exibirPistas(raiz->esquerda);
+    printf("- %s\n", raiz->pista);
+    exibirPistas(raiz->direita);
+}
+
+// -----------------------------
+// Tabela hash
+// -----------------------------
+#define HASH_SIZE 50
+
+int hash(char* pista) {
+    int sum = 0;
+    for (int i = 0; pista[i] != '\0'; i++) sum += pista[i];
+    return sum % HASH_SIZE;
+}
+
+// Insere pista → suspeito na hash
+void inserirNaHash(HashNode* tabela[], char* pista, char* suspeito) {
+    int h = hash(pista);
+    HashNode* novo = criarHashNode(pista, suspeito);
+    novo->proximo = tabela[h];
+    tabela[h] = novo;
+}
+
+// Retorna suspeito associado a uma pista
+char* encontrarSuspeito(HashNode* tabela[], char* pista) {
+    int h = hash(pista);
+    HashNode* atual = tabela[h];
+    while (atual != NULL) {
+        if (strcmp(atual->pista, pista) == 0)
+            return atual->suspeito;
+        atual = atual->proximo;
+    }
+    return NULL;
+}
+
+// -----------------------------
+// Exploração da mansão
+// -----------------------------
+void explorarSalas(Sala* atual, PistaNode** bst, HashNode* tabela[]) {
+    if (atual == NULL) return;
+    char escolha;
+
+    printf("\nVocê entrou na sala: %s\n", atual->nome);
+    if (strlen(atual->pista) > 0) {
+        printf("Você encontrou a pista: %s\n", atual->pista);
+        *bst = inserirPista(*bst, atual->pista);
+        // Associa a pista a um suspeito na hash (pré-definido)
+        inserirNaHash(tabela, atual->pista, atual->pista); // Simplificação: pista aponta a si mesma como suspeito
+    }
+
+    if (atual->esquerda == NULL && atual->direita == NULL) {
+        printf("Esta sala não possui caminhos adicionais.\n");
+        return;
+    }
+
+    printf("Escolha o próximo caminho: (e) esquerda, (d) direita, (s) sair: ");
+    scanf(" %c", &escolha);
+
+    if (escolha == 'e') explorarSalas(atual->esquerda, bst, tabela);
+    else if (escolha == 'd') explorarSalas(atual->direita, bst, tabela);
+    else printf("Exploração encerrada.\n");
+}
+
+// -----------------------------
+// Função de verificação final
+// -----------------------------
+void verificarSuspeitoFinal(HashNode* tabela[], PistaNode* bst, char* suspeito) {
+    int cont = 0;
+
+    // Percorre BST e conta pistas que apontam para o suspeito
+    void contar(PistaNode* nodo) {
+        if (!nodo) return;
+        contar(nodo->esquerda);
+        char* s = encontrarSuspeito(tabela, nodo->pista);
+        if (s && strcmp(s, suspeito) == 0) cont++;
+        contar(nodo->direita);
+    }
+
+    contar(bst);
+
+    printf("\nVocê acusou: %s\n", suspeito);
+    if (cont >= 2) printf("Acusação correta! O culpado foi identificado.\n");
+    else printf("Acusação incorreta. Pistas insuficientes.\n");
+}
+
+// -----------------------------
+// Função main
+// -----------------------------
+int main() {
+    // Criação do mapa da mansão
+    Sala* hall = criarSala("Hall de Entrada", "Chave do cofre");
+    Sala* cozinha = criarSala("Cozinha", "Pegadas na farinha");
+    Sala* biblioteca = criarSala("Biblioteca", "Livro fora do lugar");
+    Sala* jardim = criarSala("Jardim", "Rastro de sapato");
+    Sala* quarto = criarSala("Quarto", "Carta rasgada");
+
+    hall->esquerda = cozinha;
+    hall->direita = biblioteca;
+    cozinha->esquerda = jardim;
+    cozinha->direita = quarto;
+
+    // BST de pistas
+    PistaNode* bst = NULL;
+
+    // Tabela hash de pistas → suspeitos
+    HashNode* tabela[HASH_SIZE];
+    for (int i = 0; i < HASH_SIZE; i++) tabela[i] = NULL;
+
+    printf("=== Bem-vindo ao Detective Quest ===\n");
+
+    explorarSalas(hall, &bst, tabela);
+
+    printf("\n=== Pistas coletadas (em ordem alfabética) ===\n");
+    exibirPistas(bst);
+
+    char suspeito[50];
+    printf("\nIndique quem você acha que é o culpado: ");
+    scanf(" %49[^\n]", suspeito);
+
+    verificarSuspeitoFinal(tabela, bst, suspeito);
+
+    return 0;
+}
